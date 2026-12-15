@@ -4,5 +4,5 @@
 2. Brightness: PWM backlight from PM8916 MPP4 + enable gpio8.
 3. Capacitive keys (menu/home/back) below touch y 1993.
 4. Audio; suspend (`sleep-inhibitor.service` failed); modem (calls/SMS/data); vibration; camera; GPS.
-5. Wi-Fi: HTTPS handshakes failed and larger pings dropped on network CISIH once (2026-12-15); recheck.
+5. Wi-Fi: HTTPS handshakes failed and larger pings dropped on one network once (2026-12-15); recheck.
 6. RTC reads 1970; hold the kernel package against upgrades; upstream the MDP5 pingpong fix and the Y21L patch.

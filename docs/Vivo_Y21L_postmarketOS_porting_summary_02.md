@@ -18,7 +18,7 @@ Bring up the missing MIPI DSI display panel and I2C touchscreen on a Vivo Y21L (
 > * **Module Check:** Confirmed msm.ko.zst and panel-simple.ko.zst are compiled on-device, but msm8916-generated contains no Vivo-specific overrides.  
 > * **Manual Module Loading:** Executed sudo modprobe msm, which brought up peripheral links like wcn36xx wireless but failed to trigger display bindings because it lacked hardware device parameters.  
 > * **Boot Args Analysis:** Confirmed /proc/cmdline is completely clean of any automated lk2nd.panel= bypass commands.  
-> * **Log Extraction:** Initiated fastboot oem log and fastboot get\_staged from the host machine (megatron-ultra) during a bootloader interception to isolate the precise hardware identifier string.  
+> * **Log Extraction:** Initiated fastboot oem log and fastboot get\_staged from the host machine during a bootloader interception to isolate the precise hardware identifier string.  
 > * **Decompilation:** Found the raw stock Android downstream panel configurations inside the user's local decompiled tree file: \~/Documents/PERSONAL/VivoY21L/extract-dtb/dtb/PD1309F\_EX.dts.
 
 ## ---
