@@ -1,0 +1,96 @@
+WIP (untested on hardware): vivo-y21l battery and charger
+
+- simple-battery from stock qcom,b75-atl-4v35-2100mah-data (2000 mAh, 3.4-4.35 V, 25 degC OCV table)
+- smb358 charger (summit,smb358, smb347-charger driver; needs CONFIG_CHARGER_SMB347=m) on blsp_i2c4 @0x57, irq gpio62
+- PM8916 BMS-VM fuel gauge enabled
+- No charge current/voltage set: the driver keeps the chip's current limits
+
+Applies on top of 0002-vivo-y21l-display-touch.patch.
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts b/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts
+index e4e2ae2..920e238 100644
+--- a/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts
++++ b/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts
+@@ -6,6 +6,7 @@
+ #include <dt-bindings/gpio/gpio.h>
+ #include <dt-bindings/input/input.h>
+ #include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/power/summit,smb347-charger.h>
+ 
+ / {
+ 	model = "Vivo Y21L";
+@@ -77,6 +78,47 @@
+ 	};
+ };
+ 
++/ {
++	/* stock: qcom,b75-atl-4v35-2100mah-data (fcc 2000 mAh, 3.4-4.35 V) */
++	battery: battery {
++		compatible = "simple-battery";
++		device-chemistry = "lithium-ion";
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4350000>;
++		charge-full-design-microamp-hours = <2000000>;
++
++		/* stock pc-temp-ocv-lut, 25 degC column */
++		ocv-capacity-celsius = <25>;
++		ocv-capacity-table-0 = <4322000 100>, <4259000 95>, <4201000 90>,
++			<4146000 85>, <4093000 80>, <4044000 75>, <3999000 70>,
++			<3955000 65>, <3908000 60>, <3865000 55>, <3837000 50>,
++			<3815000 45>, <3796000 40>, <3782000 35>, <3769000 30>,
++			<3754000 25>, <3732000 20>, <3709000 16>, <3689000 13>,
++			<3684000 11>, <3682000 10>, <3680000 9>, <3676000 8>,
++			<3665000 7>, <3654000 6>, <3644000 5>, <3591000 4>,
++			<3536000 3>, <3456000 2>, <3336000 1>, <3300000 0>;
++	};
++};
++
++&blsp_i2c4 {
++	status = "okay";
++
++	/* stock: smb358-chg-fg@57 on i2c@78b8000, irq gpio62 level-low */
++	smb358: charger@57 {
++		compatible = "summit,smb358";
++		reg = <0x57>;
++
++		interrupts-extended = <&tlmm 62 IRQ_TYPE_LEVEL_LOW>;
++		pinctrl-0 = <&chg_int_default>;
++		pinctrl-names = "default";
++
++		monitored-battery = <&battery>;
++
++		summit,enable-usb-charging;
++		summit,enable-charge-control = <SMB3XX_CHG_ENABLE_SW>;
++	};
++};
++
+ &blsp_i2c5 {
+ 	status = "okay";
+ 
+@@ -118,6 +160,12 @@
+ 	status = "okay";
+ };
+ 
++&pm8916_bms {
++	monitored-battery = <&battery>;
++	power-supplies = <&smb358>;
++	status = "okay";
++};
++
+ &pm8916_resin {
+ 	linux,code = <KEY_VOLUMEDOWN>;
+ 	status = "okay";
+@@ -207,6 +255,13 @@
+ };
+ 
+ &tlmm {
++	chg_int_default: chg-int-default-state {
++		pins = "gpio62";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
+ 	/* stock: synaptics,reset-gpio = <&msm_gpio 12 0>; rmi4 driver has no reset handling */
+ 	ts-reset-hog {
+ 		gpio-hog;
