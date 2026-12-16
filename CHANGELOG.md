@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.0 (pending install) — 2026-12-16
+- Battery: PM8916 BMS-VM fuel gauge + stock b75-atl battery profile (2000 mAh, 3.4–4.35 V, 25 °C OCV table).
+- Charger: smb358 on blsp_i2c4 via mainline smb347-charger (`CONFIG_CHARGER_SMB347=m`).
+- Verified in a RAM test boot: battery 4.33 V, 100 %, charging, health good; charger online, fast charge 1300 mA / 4.36 V (the chip's existing settings, not changed by us); UPower reports the battery, so Phosh shows the level.
+
 ## v0.2.0 — 2026-12-15
 - Fresh install: postmarketOS v26.06, Phosh, systemd, from pmaports branch `y21l-v26.06` (pmaports commit 007edce02b), kernel 6.12.1-r100, device-vivo-y21l 5-r100.
 - Verified on hardware: Phosh login and home screen, touch, GPU (`EGL driver name: msm`), power/volume keys, Wi-Fi.

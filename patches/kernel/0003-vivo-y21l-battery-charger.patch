@@ -1,4 +1,4 @@
-WIP (untested on hardware): vivo-y21l battery and charger
+vivo-y21l: battery and charger (tested on hardware 2026-12-16)
 
 - simple-battery from stock qcom,b75-atl-4v35-2100mah-data (2000 mAh, 3.4-4.35 V, 25 degC OCV table)
 - smb358 charger (summit,smb358, smb347-charger driver; needs CONFIG_CHARGER_SMB347=m) on blsp_i2c4 @0x57, irq gpio62
