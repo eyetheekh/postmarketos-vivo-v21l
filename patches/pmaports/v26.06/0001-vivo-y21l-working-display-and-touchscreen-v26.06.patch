@@ -1,6 +1,6 @@
-From 007edce02b1dfb77b8271818a4e85abe91152bda Mon Sep 17 00:00:00 2001
+From 794e9c00a43fbe7f30d184bbe0c7904800d3117e Mon Sep 17 00:00:00 2001
 From: Eyetheekh S P <eyetheekhsp@gmail.com>
-Date: Tue, 15 Dec 2026 19:30:16 +0530
+Date: Thu, 24 Dec 2026 13:29:12 +0530
 Subject: [PATCH 1/2] vivo-y21l: working display and touchscreen (v26.06)
 
 linux-postmarketos-qcom-msm8916: Tianma NT35510S panel driver, missing

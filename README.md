@@ -34,3 +34,7 @@ pmbootstrap flasher flash_rootfs && pmbootstrap flasher flash_kernel && fastboot
 Keep the local kernel `pkgrel` above the binary repo's (here r100 vs r5/r7), or pmbootstrap installs the unpatched binary kernel.
 
 Not in git: vendor firmware, stock boot/recovery images and DTBs, the kernel tree, build outputs.
+
+## License
+
+GPL-2.0 (see `LICENSE`), matching the Linux kernel the patches apply to.

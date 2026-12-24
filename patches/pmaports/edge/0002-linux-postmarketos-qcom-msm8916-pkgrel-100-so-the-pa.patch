@@ -1,6 +1,6 @@
-From 490e22ee47ef1e9f707f40d85a649bdc377df27f Mon Sep 17 00:00:00 2001
+From 9b62d27ccf624f2bdf2c8cb83fdf697c66b32929 Mon Sep 17 00:00:00 2001
 From: Eyetheekh S P <eyetheekhsp@gmail.com>
-Date: Tue, 15 Dec 2026 17:38:22 +0530
+Date: Thu, 24 Dec 2026 13:29:05 +0530
 Subject: [PATCH 2/2] linux-postmarketos-qcom-msm8916: pkgrel 100 so the
  patched build wins over the binary repo's 6.12.1-r7
 
