@@ -1,0 +1,8 @@
+# vendor blobs and build outputs stay out of git
+*.img
+*.zip
+*.ko
+*.ko.zst
+*.dtb
+*.apk
+__pycache__/

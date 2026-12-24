@@ -1,0 +1,26 @@
+From 9b62d27ccf624f2bdf2c8cb83fdf697c66b32929 Mon Sep 17 00:00:00 2001
+From: Eyetheekh S P <eyetheekhsp@gmail.com>
+Date: Thu, 24 Dec 2026 13:29:05 +0530
+Subject: [PATCH 2/2] linux-postmarketos-qcom-msm8916: pkgrel 100 so the
+ patched build wins over the binary repo's 6.12.1-r7
+
+---
+ device/testing/linux-postmarketos-qcom-msm8916/APKBUILD | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD b/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD
+index a5b350b78c..90e4c6297c 100644
+--- a/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD
++++ b/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD
+@@ -6,7 +6,7 @@ pkgver=6.12.1
+ # When making kernel config changes please also submit a PR to
+ # https://github.com/msm8916-mainline/linux/blob/master/kernel/configs/pmos.config
+ # since the kernel config is regenerated on upgrades and all changes will be lost!
+-pkgrel=7
++pkgrel=100
+ pkgdesc="Mainline kernel fork for Qualcomm MSM8909/MSM8916/MSM8939 devices"
+ arch="aarch64 armv7"
+ url="https://github.com/msm8916-mainline/linux"
+-- 
+2.53.0
+

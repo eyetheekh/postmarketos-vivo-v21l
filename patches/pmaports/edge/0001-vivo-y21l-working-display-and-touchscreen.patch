@@ -1,0 +1,578 @@
+From fd54323c6eabc936b7c19b28e4ecb7e0d9afd0df Mon Sep 17 00:00:00 2001
+From: Eyetheekh S P <eyetheekhsp@gmail.com>
+Date: Thu, 24 Dec 2026 13:29:05 +0530
+Subject: [PATCH 1/2] vivo-y21l: working display and touchscreen
+
+linux-postmarketos-qcom-msm8916: add the Tianma NT35510S panel driver,
+the missing msm8x16 MDP5 pingpong block, and the vivo-y21l DTS nodes
+(display, TE pin, DSI PHY LDO mode, GPU, Synaptics S3202 touch).
+device-vivo-y21l: mark the GPU as accelerated.
+---
+ device/testing/device-vivo-y21l/APKBUILD      |   4 +-
+ device/testing/device-vivo-y21l/deviceinfo    |   3 +
+ .../0002-vivo-y21l-display-touch.patch        | 476 ++++++++++++++++++
+ .../linux-postmarketos-qcom-msm8916/APKBUILD  |   6 +-
+ .../config-postmarketos-qcom-msm8916.aarch64  |   1 +
+ 5 files changed, 486 insertions(+), 4 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-qcom-msm8916/0002-vivo-y21l-display-touch.patch
+
+diff --git a/device/testing/device-vivo-y21l/APKBUILD b/device/testing/device-vivo-y21l/APKBUILD
+index 8aa9c576c3..ef6f6041c8 100644
+--- a/device/testing/device-vivo-y21l/APKBUILD
++++ b/device/testing/device-vivo-y21l/APKBUILD
+@@ -3,7 +3,7 @@ maintainer="Raihan Ahamed <raihan1999ahamed@gmail.com>"
+ pkgname=device-vivo-y21l
+ pkgdesc="Vivo Y21L"
+ pkgver=6
+-pkgrel=0
++pkgrel=1
+ url="https://postmarketos.org"
+ license="MIT"
+ arch="aarch64"
+@@ -28,6 +28,6 @@ package() {
+ }
+ 
+ sha512sums="
+-9f8f5391b09be6fccb2266a7ab9626d7a0174324f82085a3c868515634d558481eedadfe74688504ef8f866a0981cda534f6c79f3932a5a5451bb563e1d47b59  deviceinfo
++00d4bd0e1f51911065cc3b08a0d737ff651f3fdc98de481b449fd5e756881ca28012d00aa8af43d9ff4775609e92d0921877fdf19364a7b5e355cc33e0bed7d8  deviceinfo
+ 37e1e5f8839b624ab3eb850a24ed4daeb61a651257a1fb593f49cb869323e5d1b339c831a18eb26a9d7bd0a618ea9eb2bb9bf3882133af5f2606a878e6d39c67  kernel-cmdline.conf
+ "
+diff --git a/device/testing/device-vivo-y21l/deviceinfo b/device/testing/device-vivo-y21l/deviceinfo
+index a5cfd04a71..683de87814 100644
+--- a/device/testing/device-vivo-y21l/deviceinfo
++++ b/device/testing/device-vivo-y21l/deviceinfo
+@@ -21,6 +21,9 @@ deviceinfo_getty="ttyMSM0;115200"
+ # MSM DRM cannot take over the framebuffer from the bootloader at the moment
+ deviceinfo_no_framebuffer="true"
+ 
++# Adreno 306 via freedreno; display needs the panel driver in linux-postmarketos-qcom-msm8916
++deviceinfo_gpu_accelerated="true"
++
+ # Bootloader related
+ deviceinfo_flash_method="fastboot"
+ deviceinfo_generate_bootimg="true"
+diff --git a/device/testing/linux-postmarketos-qcom-msm8916/0002-vivo-y21l-display-touch.patch b/device/testing/linux-postmarketos-qcom-msm8916/0002-vivo-y21l-display-touch.patch
+new file mode 100644
+index 0000000000..9c81c7d336
+--- /dev/null
++++ b/device/testing/linux-postmarketos-qcom-msm8916/0002-vivo-y21l-display-touch.patch
+@@ -0,0 +1,476 @@
++vivo-y21l: display (Tianma NT35510S, DSI command mode) and touchscreen
++
++- drm/msm/mdp5: add the missing pingpong block to msm8x16_config (base 0x70000);
++  without it command-mode tear check writes land at MDP offset 0 and every frame times out
++- drm/panel: driver for the Tianma NT35510S panel of the Vivo Y21L (init from stock DTB)
++- arm64: dts: msm8916-vivo-y21l: MDSS/DSI/panel, TE pin, DSI PHY LDO mode, GPU, Synaptics S3202 touch
++
++Tested on hardware 2026-12-15.
++
++diff --git a/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts b/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts
++index 4e8dc91fe..e4e2ae2c2 100644
++--- a/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts
+++++ b/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts
++@@ -77,6 +77,43 @@ light-sensor@39 {
++ 	};
++ };
++ 
+++&blsp_i2c5 {
+++	status = "okay";
+++
+++	/* stock: rmi_i2c@20, compatible "synaptics_3202" */
+++	touchscreen@20 {
+++		compatible = "syna,rmi4-i2c";
+++		reg = <0x20>;
+++		#address-cells = <1>;
+++		#size-cells = <0>;
+++
+++		interrupts-extended = <&tlmm 13 IRQ_TYPE_EDGE_FALLING>;
+++
+++		vdd-supply = <&pm8916_l16>;
+++		vio-supply = <&pm8916_l6>;
+++
+++		pinctrl-0 = <&ts_int_default>;
+++		pinctrl-names = "default";
+++
+++		syna,startup-delay-ms = <100>;
+++
+++		rmi4-f01@1 {
+++			reg = <0x1>;
+++			syna,nosleep-mode = <1>;
+++		};
+++
+++		rmi4-f11@11 {
+++			reg = <0x11>;
+++			syna,sensor-type = <1>;
+++			/*
+++			 * stock: ts-dimension 1120x1993 maps to the 480x854 LCD; rows
+++			 * below 1993 are the capacitive keys (menu/home/back).
+++			 */
+++			syna,clip-y-high = <1993>;
+++		};
+++	};
+++};
+++
++ &blsp_uart2 {
++ 	status = "okay";
++ };
++@@ -87,6 +124,12 @@ &pm8916_resin {
++ };
++ 
++ &pm8916_rpm_regulators {
+++	/* stock: touchscreen vdd_ana */
+++	pm8916_l16: l16 {
+++		regulator-min-microvolt = <2850000>;
+++		regulator-max-microvolt = <2850000>;
+++	};
+++
++ 	pm8916_l17: l17 {
++ 		regulator-min-microvolt = <2850000>;
++ 		regulator-max-microvolt = <2850000>;
++@@ -123,7 +166,94 @@ &wcnss_mem {
++ 	status = "okay";
++ };
++ 
+++&gpu {
+++	status = "okay";
+++};
+++
+++&mdss {
+++	status = "okay";
+++};
+++
+++&mdss_dsi0 {
+++	pinctrl-0 = <&mdss_default>;
+++	pinctrl-1 = <&mdss_sleep>;
+++	pinctrl-names = "default", "sleep";
+++
+++	panel@0 {
+++		compatible = "vivo,y21l-nt35510s-tm";
+++		reg = <0>;
+++
+++		/* stock DTB: dsi vdd = 8916_l17, vddio = 8916_l6 */
+++		vdd-supply = <&pm8916_l17>;
+++		vddio-supply = <&pm8916_l6>;
+++		reset-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>;
+++
+++		port {
+++			panel_in: endpoint {
+++				remote-endpoint = <&mdss_dsi0_out>;
+++			};
+++		};
+++	};
+++};
+++
+++&mdss_dsi0_out {
+++	data-lanes = <0 1>;
+++	remote-endpoint = <&panel_in>;
+++};
+++
+++&mdss_dsi0_phy {
+++	/* stock DTB: mdss_dsi0 has qcom,regulator-ldo-mode */
+++	qcom,dsi-phy-regulator-ldo-mode;
+++};
+++
++ &tlmm {
+++	/* stock: synaptics,reset-gpio = <&msm_gpio 12 0>; rmi4 driver has no reset handling */
+++	ts-reset-hog {
+++		gpio-hog;
+++		gpios = <12 GPIO_ACTIVE_HIGH>;
+++		output-high;
+++		line-name = "ts-reset";
+++	};
+++
+++	ts_int_default: ts-int-default-state {
+++		pins = "gpio13";
+++		function = "gpio";
+++		drive-strength = <2>;
+++		bias-pull-up;
+++	};
+++
+++	mdss_default: mdss-default-state {
+++		reset-pins {
+++			pins = "gpio25";
+++			function = "gpio";
+++			drive-strength = <8>;
+++			bias-disable;
+++		};
+++
+++		/* stock: qcom,mdss-dsi-te-pin-select = <0x18>, te-using-te-pin */
+++		te-pins {
+++			pins = "gpio24";
+++			function = "mdp_vsync";
+++			drive-strength = <2>;
+++			bias-pull-down;
+++		};
+++	};
+++
+++	mdss_sleep: mdss-sleep-state {
+++		pins = "gpio25";
+++		function = "gpio";
+++		drive-strength = <2>;
+++		bias-pull-down;
+++	};
+++
+++	/* stock: qcom,platform-bklight-en-gpio = <&msm_gpio 8 0>; PWM (pm8916 mpp4) not handled yet */
+++	lcd-bl-en-hog {
+++		gpio-hog;
+++		gpios = <8 GPIO_ACTIVE_HIGH>;
+++		output-high;
+++		line-name = "lcd-bl-en";
+++	};
+++
++ 	accel_int_default: accel-int-default-state {
++ 		pins = "gpio21";
++ 		function = "gpio";
++diff --git a/drivers/gpu/drm/msm/disp/mdp5/mdp5_cfg.c b/drivers/gpu/drm/msm/disp/mdp5/mdp5_cfg.c
++index df464f7c0..e9bb617ca 100644
++--- a/drivers/gpu/drm/msm/disp/mdp5/mdp5_cfg.c
+++++ b/drivers/gpu/drm/msm/disp/mdp5/mdp5_cfg.c
++@@ -423,6 +423,10 @@ static const struct mdp5_cfg_hw msm8x16_config = {
++ 		.max_width = 2048,
++ 		.max_height = 0xFFFF,
++ 	},
+++	.pp = {
+++		.count = 1,
+++		.base = { 0x70000 },
+++	},
++ 	.dspp = {
++ 		.count = 1,
++ 		.base = { 0x54000 },
++diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
++index d092d1128..9eccaf933 100644
++--- a/drivers/gpu/drm/panel/Kconfig
+++++ b/drivers/gpu/drm/panel/Kconfig
++@@ -444,6 +444,14 @@ config DRM_PANEL_NOVATEK_NT35510
++ 	  around the Novatek NT35510 display controller, such as some
++ 	  Hydis panels.
++ 
+++config DRM_PANEL_VIVO_Y21L_NT35510S_TM
+++	tristate "Vivo Y21L Tianma NT35510S panel"
+++	depends on OF
+++	depends on DRM_MIPI_DSI
+++	help
+++	  480x854 command-mode DSI panel (Tianma, Novatek NT35510S) of the
+++	  Vivo Y21L (PD1309F_EX).
+++
++ config DRM_PANEL_NOVATEK_NT35560
++ 	tristate "Novatek NT35560 DSI command mode panel"
++ 	depends on OF
++diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
++index 9b304bea1..5233ba09e 100644
++--- a/drivers/gpu/drm/panel/Makefile
+++++ b/drivers/gpu/drm/panel/Makefile
++@@ -44,6 +44,7 @@ obj-$(CONFIG_DRM_PANEL_NEC_NL8048HL11) += panel-nec-nl8048hl11.o
++ obj-$(CONFIG_DRM_PANEL_NEWVISION_NV3051D) += panel-newvision-nv3051d.o
++ obj-$(CONFIG_DRM_PANEL_NEWVISION_NV3052C) += panel-newvision-nv3052c.o
++ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35510) += panel-novatek-nt35510.o
+++obj-$(CONFIG_DRM_PANEL_VIVO_Y21L_NT35510S_TM) += panel-vivo-y21l-nt35510s-tm.o
++ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35560) += panel-novatek-nt35560.o
++ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT35950) += panel-novatek-nt35950.o
++ obj-$(CONFIG_DRM_PANEL_NOVATEK_NT36523) += panel-novatek-nt36523.o
++diff --git a/drivers/gpu/drm/panel/panel-vivo-y21l-nt35510s-tm.c b/drivers/gpu/drm/panel/panel-vivo-y21l-nt35510s-tm.c
++new file mode 100644
++index 000000000..02e8c3e84
++--- /dev/null
+++++ b/drivers/gpu/drm/panel/panel-vivo-y21l-nt35510s-tm.c
++@@ -0,0 +1,259 @@
+++// SPDX-License-Identifier: GPL-2.0-only
+++// Vivo Y21L (PD1309F_EX) Novatek NT35510S 480x854 command-mode DSI panel,
+++// Tianma variant ("qcom,mdss_dsi_nt35510s_fwvga_cmd_tm" in the stock DTB).
+++//
+++// The init sequence is replayed from the stock Android DTB
+++// (PD1309F_EX_A_1.17.2): `qcom,mdss-dsi-on-command` of the _tm node,
+++// converted by script; not run through the generic panel generator.
+++//
+++// Runs in DSI command mode, as the stock firmware does. Needs the MDP5
+++// pingpong block for msm8916 (mdp5_cfg.c) and the DSI PHY in LDO mode
+++// (qcom,dsi-phy-regulator-ldo-mode); tested on hardware with both.
+++// Reset levels are replayed literally: reset-gpios must be GPIO_ACTIVE_HIGH.
+++
+++#include <linux/delay.h>
+++#include <linux/gpio/consumer.h>
+++#include <linux/mod_devicetable.h>
+++#include <linux/module.h>
+++#include <linux/regulator/consumer.h>
+++
+++#include <drm/drm_mipi_dsi.h>
+++#include <drm/drm_modes.h>
+++#include <drm/drm_panel.h>
+++#include <drm/drm_probe_helper.h>
+++
+++struct y21l_tm {
+++	struct drm_panel panel;
+++	struct mipi_dsi_device *dsi;
+++	struct regulator_bulk_data supplies[2];
+++	struct gpio_desc *reset_gpio;
+++};
+++
+++static inline struct y21l_tm *to_y21l_tm(struct drm_panel *panel)
+++{
+++	return container_of(panel, struct y21l_tm, panel);
+++}
+++
+++static void y21l_tm_reset(struct y21l_tm *ctx)
+++{
+++	/* stock: qcom,mdss-dsi-reset-sequence = <1 10 0 10 1 40> */
+++	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
+++	msleep(10);
+++	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
+++	msleep(10);
+++	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
+++	msleep(40);
+++}
+++
+++static int y21l_tm_on(struct y21l_tm *ctx)
+++{
+++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
+++
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xff, 0xaa, 0x55, 0xa5, 0x80);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x6f, 0x02);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xf2, 0x08);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x6f, 0x07);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xf7, 0x28);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xff, 0xaa, 0x55, 0xa5, 0x00);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xf0, 0x55, 0xaa, 0x52, 0x08, 0x01);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb6, 0x34, 0x44, 0x44);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb0, 0x0f, 0x0f, 0x0f);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb7, 0x24, 0x34, 0x34);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb1, 0x0f, 0x0f, 0x0f);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb8, 0x24, 0x24, 0x24);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xbf, 0x01);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb2, 0x00, 0x00, 0x00);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb3, 0x08, 0x08, 0x08);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb5, 0x08, 0x08, 0x08);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb9, 0x34, 0x34, 0x34);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xba, 0x14, 0x14, 0x14);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xbc, 0x00, 0x78, 0x00);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xbd, 0x00, 0x78, 0x00);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xd1, 0x00, 0x00, 0x00, 0x9b, 0x00, 0xc3, 0x00, 0xe1, 0x00, 0xf8, 0x01, 0x1c, 0x01, 0x3a, 0x01, 0x68, 0x01, 0x8c, 0x01, 0xc4, 0x01, 0xf0, 0x02, 0x37, 0x02, 0x71, 0x02, 0x73, 0x02, 0xa4, 0x02, 0xd9, 0x02, 0xfa, 0x03, 0x2a, 0x03, 0x48, 0x03, 0x71, 0x03, 0x8b, 0x03, 0xb3, 0x03, 0xcb, 0x03, 0xde, 0x03, 0xf7, 0x03, 0xff);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xd2, 0x01, 0x4e, 0x01, 0x54, 0x01, 0x5e, 0x01, 0x69, 0x01, 0x73, 0x01, 0x84, 0x01, 0x94, 0x01, 0xb0, 0x01, 0xc5, 0x01, 0xee, 0x02, 0x12, 0x02, 0x4e, 0x02, 0x80, 0x02, 0x82, 0x02, 0xaf, 0x02, 0xe3, 0x03, 0x02, 0x03, 0x33, 0x03, 0x50, 0x03, 0x7a, 0x03, 0x95, 0x03, 0xb8, 0x03, 0xcc, 0x03, 0xe3, 0x03, 0xfe, 0x03, 0xff);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xd3, 0x00, 0xf1, 0x00, 0xfa, 0x01, 0x0a, 0x01, 0x1a, 0x01, 0x28, 0x01, 0x40, 0x01, 0x57, 0x01, 0x7d, 0x01, 0x98, 0x01, 0xca, 0x01, 0xf5, 0x02, 0x39, 0x02, 0x71, 0x02, 0x73, 0x02, 0xa5, 0x02, 0xd9, 0x02, 0xf9, 0x03, 0x2a, 0x03, 0x49, 0x03, 0x79, 0x03, 0xa1, 0x03, 0xd8, 0x03, 0xe0, 0x03, 0xe2, 0x03, 0xfb, 0x03, 0xff);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xd4, 0x00, 0x00, 0x00, 0x9b, 0x00, 0xc3, 0x00, 0xe1, 0x00, 0xf8, 0x01, 0x1c, 0x01, 0x3a, 0x01, 0x68, 0x01, 0x8c, 0x01, 0xc4, 0x01, 0xf0, 0x02, 0x37, 0x02, 0x71, 0x02, 0x73, 0x02, 0xa4, 0x02, 0xd9, 0x02, 0xfa, 0x03, 0x2a, 0x03, 0x48, 0x03, 0x71, 0x03, 0x8b, 0x03, 0xb3, 0x03, 0xcb, 0x03, 0xde, 0x03, 0xf7, 0x03, 0xff);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xd5, 0x01, 0x4e, 0x01, 0x54, 0x01, 0x5e, 0x01, 0x69, 0x01, 0x73, 0x01, 0x84, 0x01, 0x94, 0x01, 0xb0, 0x01, 0xc5, 0x01, 0xee, 0x02, 0x12, 0x02, 0x4e, 0x02, 0x80, 0x02, 0x82, 0x02, 0xaf, 0x02, 0xe3, 0x03, 0x02, 0x03, 0x33, 0x03, 0x50, 0x03, 0x7a, 0x03, 0x95, 0x03, 0xb8, 0x03, 0xcc, 0x03, 0xe3, 0x03, 0xfe, 0x03, 0xff);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xd6, 0x00, 0xf1, 0x00, 0xfa, 0x01, 0x0a, 0x01, 0x1a, 0x01, 0x28, 0x01, 0x40, 0x01, 0x57, 0x01, 0x7d, 0x01, 0x98, 0x01, 0xca, 0x01, 0xf5, 0x02, 0x39, 0x02, 0x71, 0x02, 0x73, 0x02, 0xa5, 0x02, 0xd9, 0x02, 0xf9, 0x03, 0x2a, 0x03, 0x49, 0x03, 0x79, 0x03, 0xa1, 0x03, 0xd8, 0x03, 0xe0, 0x03, 0xe2, 0x03, 0xfb, 0x03, 0xff);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xf0, 0x55, 0xaa, 0x52, 0x08, 0x00);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb1, 0xec, 0x00);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb5, 0x6b);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb6, 0x05);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb7, 0x00, 0x00);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xb8, 0x01, 0x07, 0x07, 0x07);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xbc, 0x00, 0x00, 0x00);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xc1, 0x19);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xc9, 0x40, 0x82, 0x00, 0xaa, 0xaa, 0x81, 0xc7, 0x4b, 0xd8, 0x05);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x35, 0x00);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x2a, 0x00, 0x00, 0x01, 0xdf);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0x2b, 0x00, 0x00, 0x03, 0x55);
+++	mipi_dsi_generic_write_seq_multi(&dsi_ctx, 0xbd, 0x01, 0x84, 0x0c, 0x1b);
+++	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x35, 0x00);
+++	mipi_dsi_dcs_exit_sleep_mode_multi(&dsi_ctx);
+++	mipi_dsi_msleep(&dsi_ctx, 120);
+++	mipi_dsi_dcs_set_display_on_multi(&dsi_ctx);
+++	mipi_dsi_msleep(&dsi_ctx, 20);
+++
+++	return dsi_ctx.accum_err;
+++}
+++
+++static int y21l_tm_off(struct y21l_tm *ctx)
+++{
+++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
+++
+++	/* stock off-command: 28 (wait 50), 10 (wait 120) */
+++	mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
+++	mipi_dsi_msleep(&dsi_ctx, 50);
+++	mipi_dsi_dcs_enter_sleep_mode_multi(&dsi_ctx);
+++	mipi_dsi_msleep(&dsi_ctx, 120);
+++
+++	return dsi_ctx.accum_err;
+++}
+++
+++static int y21l_tm_prepare(struct drm_panel *panel)
+++{
+++	struct y21l_tm *ctx = to_y21l_tm(panel);
+++	struct device *dev = &ctx->dsi->dev;
+++	int ret;
+++
+++	ret = regulator_bulk_enable(ARRAY_SIZE(ctx->supplies), ctx->supplies);
+++	if (ret < 0) {
+++		dev_err(dev, "Failed to enable regulators: %d\n", ret);
+++		return ret;
+++	}
+++
+++	y21l_tm_reset(ctx);
+++
+++	ret = y21l_tm_on(ctx);
+++	if (ret < 0) {
+++		dev_err(dev, "Failed to initialize panel: %d\n", ret);
+++		gpiod_set_value_cansleep(ctx->reset_gpio, 0);
+++		regulator_bulk_disable(ARRAY_SIZE(ctx->supplies), ctx->supplies);
+++		return ret;
+++	}
+++
+++	return 0;
+++}
+++
+++static int y21l_tm_unprepare(struct drm_panel *panel)
+++{
+++	struct y21l_tm *ctx = to_y21l_tm(panel);
+++	struct device *dev = &ctx->dsi->dev;
+++	int ret;
+++
+++	ret = y21l_tm_off(ctx);
+++	if (ret < 0)
+++		dev_err(dev, "Failed to un-initialize panel: %d\n", ret);
+++
+++	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
+++	regulator_bulk_disable(ARRAY_SIZE(ctx->supplies), ctx->supplies);
+++
+++	return 0;
+++}
+++
+++static const struct drm_display_mode y21l_tm_mode = {
+++	/* stock porches: hfp 76 hsw 70 hbp 76, vfp 6 vsw 5 vbp 27, 60 Hz */
+++	.clock = (480 + 76 + 70 + 76) * (854 + 6 + 5 + 27) * 60 / 1000,
+++	.hdisplay = 480,
+++	.hsync_start = 480 + 76,
+++	.hsync_end = 480 + 76 + 70,
+++	.htotal = 480 + 76 + 70 + 76,
+++	.vdisplay = 854,
+++	.vsync_start = 854 + 6,
+++	.vsync_end = 854 + 6 + 5,
+++	.vtotal = 854 + 6 + 5 + 27,
+++	.width_mm = 55,
+++	.height_mm = 98,
+++	.type = DRM_MODE_TYPE_DRIVER,
+++};
+++
+++static int y21l_tm_get_modes(struct drm_panel *panel,
+++			     struct drm_connector *connector)
+++{
+++	return drm_connector_helper_get_modes_fixed(connector, &y21l_tm_mode);
+++}
+++
+++static const struct drm_panel_funcs y21l_tm_funcs = {
+++	.prepare = y21l_tm_prepare,
+++	.unprepare = y21l_tm_unprepare,
+++	.get_modes = y21l_tm_get_modes,
+++};
+++
+++static int y21l_tm_probe(struct mipi_dsi_device *dsi)
+++{
+++	struct device *dev = &dsi->dev;
+++	struct y21l_tm *ctx;
+++	int ret;
+++
+++	ctx = devm_kzalloc(dev, sizeof(*ctx), GFP_KERNEL);
+++	if (!ctx)
+++		return -ENOMEM;
+++
+++	/* stock DSI node: vdd = 8916_l17, vddio = 8916_l6 */
+++	ctx->supplies[0].supply = "vdd";
+++	ctx->supplies[1].supply = "vddio";
+++	ret = devm_regulator_bulk_get(dev, ARRAY_SIZE(ctx->supplies), ctx->supplies);
+++	if (ret < 0)
+++		return dev_err_probe(dev, ret, "Failed to get regulators\n");
+++
+++	ctx->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_LOW);
+++	if (IS_ERR(ctx->reset_gpio))
+++		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
+++				     "Failed to get reset-gpios\n");
+++
+++	ctx->dsi = dsi;
+++	mipi_dsi_set_drvdata(dsi, ctx);
+++
+++	dsi->lanes = 2;
+++	dsi->format = MIPI_DSI_FMT_RGB888;
+++	/* stock: on/off-command-state = "dsi_lp_mode" */
+++	dsi->mode_flags = MIPI_DSI_MODE_LPM | MIPI_DSI_CLOCK_NON_CONTINUOUS;
+++
+++	drm_panel_init(&ctx->panel, dev, &y21l_tm_funcs, DRM_MODE_CONNECTOR_DSI);
+++	ctx->panel.prepare_prev_first = true;
+++
+++	ret = drm_panel_of_backlight(&ctx->panel);
+++	if (ret)
+++		return dev_err_probe(dev, ret, "Failed to get backlight\n");
+++
+++	drm_panel_add(&ctx->panel);
+++
+++	ret = mipi_dsi_attach(dsi);
+++	if (ret < 0) {
+++		drm_panel_remove(&ctx->panel);
+++		return dev_err_probe(dev, ret, "Failed to attach to DSI host\n");
+++	}
+++
+++	return 0;
+++}
+++
+++static void y21l_tm_remove(struct mipi_dsi_device *dsi)
+++{
+++	struct y21l_tm *ctx = mipi_dsi_get_drvdata(dsi);
+++	int ret;
+++
+++	ret = mipi_dsi_detach(dsi);
+++	if (ret < 0)
+++		dev_err(&dsi->dev, "Failed to detach from DSI host: %d\n", ret);
+++
+++	drm_panel_remove(&ctx->panel);
+++}
+++
+++static const struct of_device_id y21l_tm_of_match[] = {
+++	{ .compatible = "vivo,y21l-nt35510s-tm" },
+++	{ /* sentinel */ }
+++};
+++MODULE_DEVICE_TABLE(of, y21l_tm_of_match);
+++
+++static struct mipi_dsi_driver y21l_tm_driver = {
+++	.probe = y21l_tm_probe,
+++	.remove = y21l_tm_remove,
+++	.driver = {
+++		.name = "panel-vivo-y21l-nt35510s-tm",
+++		.of_match_table = y21l_tm_of_match,
+++	},
+++};
+++module_mipi_dsi_driver(y21l_tm_driver);
+++
+++MODULE_DESCRIPTION("DRM driver for the Tianma NT35510S 480x854 command mode panel (Vivo Y21L)");
+++MODULE_LICENSE("GPL");
+diff --git a/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD b/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD
+index 62b0e2f8cd..a5b350b78c 100644
+--- a/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD
++++ b/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD
+@@ -6,7 +6,7 @@ pkgver=6.12.1
+ # When making kernel config changes please also submit a PR to
+ # https://github.com/msm8916-mainline/linux/blob/master/kernel/configs/pmos.config
+ # since the kernel config is regenerated on upgrades and all changes will be lost!
+-pkgrel=6
++pkgrel=7
+ pkgdesc="Mainline kernel fork for Qualcomm MSM8909/MSM8916/MSM8939 devices"
+ arch="aarch64 armv7"
+ url="https://github.com/msm8916-mainline/linux"
+@@ -50,6 +50,7 @@ source="
+ 	config-$_flavor.aarch64
+ 	config-$_flavor.armv7
+ 	0001-kbuild-Add-fno-builtin-wcslen.patch
++	0002-vivo-y21l-display-touch.patch
+ "
+ builddir="$srcdir/linux-${_tag#v}"
+ 
+@@ -100,7 +101,8 @@ package() {
+ 
+ sha512sums="
+ e46fecfdab77f26c5127ddfd057d31bdf441da7fbf233cd574b396e762ea8992af65f577c595bab6761d1d339016733eb3ab652bf3a221e8b1f6bad4aa6adef5  linux-postmarketos-qcom-msm8916-v6.12.1-msm8916.tar.gz
+-bf1329ca9d19f1c318894c9507d023a531a0d4dc3c7510bfcc599e6219235b41284d0f690292c037eb39a8bc4f25283339cc17bdc50e317e31bc8e52ea74e0c1  config-postmarketos-qcom-msm8916.aarch64
++6ef6ef667b319163a6bc76d174f17dbf2b748242d8a5412cee20b39df0b89cb1e2758e33495d7f893c1296fcc647318595e21af8a4ebce2bb0fa3412d09157a5  config-postmarketos-qcom-msm8916.aarch64
+ 4af33dffa3e8eaadbde4d4a1350c36003e39bf35b632fa509d53a3fa17b2d5c5a51d24ce5e315e3485dbc71dc34162ed11c8caa309e9cbdf9af7e038c1a708c1  config-postmarketos-qcom-msm8916.armv7
+ 2a5c20bd9da57e42767fa70eb1aa27623e4013b5dadc3f35508e1497fb4bfd53d8775c372eea8c4d95bd12eff43f23c7a4acfb219313dcb7915643804fc73cb2  0001-kbuild-Add-fno-builtin-wcslen.patch
++49b4ae64eeddf6ea1e57313791a0c38bf063e942045ee489bee37f0f496e492a44cc9e71e87be24902418401a1d4084cafefd8f5be5aba04663ae7f483c96b85  0002-vivo-y21l-display-touch.patch
+ "
+diff --git a/device/testing/linux-postmarketos-qcom-msm8916/config-postmarketos-qcom-msm8916.aarch64 b/device/testing/linux-postmarketos-qcom-msm8916/config-postmarketos-qcom-msm8916.aarch64
+index 6ec53f54fc..863bbb77ac 100644
+--- a/device/testing/linux-postmarketos-qcom-msm8916/config-postmarketos-qcom-msm8916.aarch64
++++ b/device/testing/linux-postmarketos-qcom-msm8916/config-postmarketos-qcom-msm8916.aarch64
+@@ -7499,3 +7499,4 @@ CONFIG_ARCH_USE_MEMTEST=y
+ #
+ # end of Rust hacking
+ # end of Kernel hacking
++CONFIG_DRM_PANEL_VIVO_Y21L_NT35510S_TM=m
+-- 
+2.53.0
+

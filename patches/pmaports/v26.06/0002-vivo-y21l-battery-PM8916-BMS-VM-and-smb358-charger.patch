@@ -1,0 +1,168 @@
+From f4deaff92031498c6604dbead3fc301c03614cc9 Mon Sep 17 00:00:00 2001
+From: Eyetheekh S P <eyetheekhsp@gmail.com>
+Date: Thu, 24 Dec 2026 13:29:12 +0530
+Subject: [PATCH 2/2] vivo-y21l: battery (PM8916 BMS-VM) and smb358 charger
+
+Enable CONFIG_CHARGER_SMB347 and add the battery, charger and fuel gauge
+DT nodes. Tested on hardware: battery 4.33 V / 100 %, charging, charger
+online at 1300 mA / 4.36 V (the chip's existing settings).
+---
+ .../0003-vivo-y21l-battery-charger.patch      | 96 +++++++++++++++++++
+ .../linux-postmarketos-qcom-msm8916/APKBUILD  |  6 +-
+ .../config-postmarketos-qcom-msm8916.aarch64  |  2 +-
+ 3 files changed, 101 insertions(+), 3 deletions(-)
+ create mode 100644 device/testing/linux-postmarketos-qcom-msm8916/0003-vivo-y21l-battery-charger.patch
+
+diff --git a/device/testing/linux-postmarketos-qcom-msm8916/0003-vivo-y21l-battery-charger.patch b/device/testing/linux-postmarketos-qcom-msm8916/0003-vivo-y21l-battery-charger.patch
+new file mode 100644
+index 0000000000..2fc944ae72
+--- /dev/null
++++ b/device/testing/linux-postmarketos-qcom-msm8916/0003-vivo-y21l-battery-charger.patch
+@@ -0,0 +1,96 @@
++vivo-y21l: battery and charger (tested on hardware 2026-12-16)
++
++- simple-battery from stock qcom,b75-atl-4v35-2100mah-data (2000 mAh, 3.4-4.35 V, 25 degC OCV table)
++- smb358 charger (summit,smb358, smb347-charger driver; needs CONFIG_CHARGER_SMB347=m) on blsp_i2c4 @0x57, irq gpio62
++- PM8916 BMS-VM fuel gauge enabled
++- No charge current/voltage set: the driver keeps the chip's current limits
++
++Applies on top of 0002-vivo-y21l-display-touch.patch.
++
++diff --git a/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts b/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts
++index e4e2ae2..920e238 100644
++--- a/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts
+++++ b/arch/arm64/boot/dts/qcom/msm8916-vivo-y21l.dts
++@@ -6,6 +6,7 @@
++ #include <dt-bindings/gpio/gpio.h>
++ #include <dt-bindings/input/input.h>
++ #include <dt-bindings/interrupt-controller/irq.h>
+++#include <dt-bindings/power/summit,smb347-charger.h>
++ 
++ / {
++ 	model = "Vivo Y21L";
++@@ -77,6 +78,47 @@
++ 	};
++ };
++ 
+++/ {
+++	/* stock: qcom,b75-atl-4v35-2100mah-data (fcc 2000 mAh, 3.4-4.35 V) */
+++	battery: battery {
+++		compatible = "simple-battery";
+++		device-chemistry = "lithium-ion";
+++		voltage-min-design-microvolt = <3400000>;
+++		voltage-max-design-microvolt = <4350000>;
+++		charge-full-design-microamp-hours = <2000000>;
+++
+++		/* stock pc-temp-ocv-lut, 25 degC column */
+++		ocv-capacity-celsius = <25>;
+++		ocv-capacity-table-0 = <4322000 100>, <4259000 95>, <4201000 90>,
+++			<4146000 85>, <4093000 80>, <4044000 75>, <3999000 70>,
+++			<3955000 65>, <3908000 60>, <3865000 55>, <3837000 50>,
+++			<3815000 45>, <3796000 40>, <3782000 35>, <3769000 30>,
+++			<3754000 25>, <3732000 20>, <3709000 16>, <3689000 13>,
+++			<3684000 11>, <3682000 10>, <3680000 9>, <3676000 8>,
+++			<3665000 7>, <3654000 6>, <3644000 5>, <3591000 4>,
+++			<3536000 3>, <3456000 2>, <3336000 1>, <3300000 0>;
+++	};
+++};
+++
+++&blsp_i2c4 {
+++	status = "okay";
+++
+++	/* stock: smb358-chg-fg@57 on i2c@78b8000, irq gpio62 level-low */
+++	smb358: charger@57 {
+++		compatible = "summit,smb358";
+++		reg = <0x57>;
+++
+++		interrupts-extended = <&tlmm 62 IRQ_TYPE_LEVEL_LOW>;
+++		pinctrl-0 = <&chg_int_default>;
+++		pinctrl-names = "default";
+++
+++		monitored-battery = <&battery>;
+++
+++		summit,enable-usb-charging;
+++		summit,enable-charge-control = <SMB3XX_CHG_ENABLE_SW>;
+++	};
+++};
+++
++ &blsp_i2c5 {
++ 	status = "okay";
++ 
++@@ -118,6 +160,12 @@
++ 	status = "okay";
++ };
++ 
+++&pm8916_bms {
+++	monitored-battery = <&battery>;
+++	power-supplies = <&smb358>;
+++	status = "okay";
+++};
+++
++ &pm8916_resin {
++ 	linux,code = <KEY_VOLUMEDOWN>;
++ 	status = "okay";
++@@ -207,6 +255,13 @@
++ };
++ 
++ &tlmm {
+++	chg_int_default: chg-int-default-state {
+++		pins = "gpio62";
+++		function = "gpio";
+++		drive-strength = <2>;
+++		bias-pull-up;
+++	};
+++
++ 	/* stock: synaptics,reset-gpio = <&msm_gpio 12 0>; rmi4 driver has no reset handling */
++ 	ts-reset-hog {
++ 		gpio-hog;
+diff --git a/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD b/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD
+index b3ae6462cb..44340ec280 100644
+--- a/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD
++++ b/device/testing/linux-postmarketos-qcom-msm8916/APKBUILD
+@@ -6,7 +6,7 @@ pkgver=6.12.1
+ # When making kernel config changes please also submit a PR to
+ # https://github.com/msm8916-mainline/linux/blob/master/kernel/configs/pmos.config
+ # since the kernel config is regenerated on upgrades and all changes will be lost!
+-pkgrel=100
++pkgrel=101
+ pkgdesc="Mainline kernel fork for Qualcomm MSM8909/MSM8916/MSM8939 devices"
+ arch="aarch64 armv7"
+ url="https://github.com/msm8916-mainline/linux"
+@@ -45,6 +45,7 @@ source="
+ 	config-$_flavor.aarch64
+ 	config-$_flavor.armv7
+ 	0002-vivo-y21l-display-touch.patch
++	0003-vivo-y21l-battery-charger.patch
+ "
+ builddir="$srcdir/linux-${_tag#v}"
+ 
+@@ -94,7 +95,8 @@ package() {
+ 
+ sha512sums="
+ e46fecfdab77f26c5127ddfd057d31bdf441da7fbf233cd574b396e762ea8992af65f577c595bab6761d1d339016733eb3ab652bf3a221e8b1f6bad4aa6adef5  linux-postmarketos-qcom-msm8916-v6.12.1-msm8916.tar.gz
+-7812f0ec6180e1714ebc2bea17149f5dfe7eb20d81de21b6b1ba6a1cca2aa7bbbe53ce362ec2da44af6de690de45c97a2ef53d809ca1894e0f4287e3330fa788  config-postmarketos-qcom-msm8916.aarch64
++106e8c93a55dfa8929a374c9129738eda4e44f90f81f91b5489e2f9ef6742c7f09d34f01cdb2cb16ce89142d9c48d6b9cf213158e70cb40b2323084e0da45251  config-postmarketos-qcom-msm8916.aarch64
+ c76edf1f01a98d73e42bf01fe980dcfe0752e51946c98027314d336e9fc08b513a4bb8dfcde1b29467e661c77ffeb6b7d0e362b83efeebc3c81accd649e38d39  config-postmarketos-qcom-msm8916.armv7
+ 49b4ae64eeddf6ea1e57313791a0c38bf063e942045ee489bee37f0f496e492a44cc9e71e87be24902418401a1d4084cafefd8f5be5aba04663ae7f483c96b85  0002-vivo-y21l-display-touch.patch
++5fb154bfe1430ce13a68854ff39a9c445e2245d377aeb3dbe1047dc021479aa73c54d992f11ba707904038acd0792d29be71c57b6f916af429789cb88fe084b1  0003-vivo-y21l-battery-charger.patch
+ "
+diff --git a/device/testing/linux-postmarketos-qcom-msm8916/config-postmarketos-qcom-msm8916.aarch64 b/device/testing/linux-postmarketos-qcom-msm8916/config-postmarketos-qcom-msm8916.aarch64
+index 5c1b795f98..fa3483988e 100644
+--- a/device/testing/linux-postmarketos-qcom-msm8916/config-postmarketos-qcom-msm8916.aarch64
++++ b/device/testing/linux-postmarketos-qcom-msm8916/config-postmarketos-qcom-msm8916.aarch64
+@@ -2864,7 +2864,6 @@ CONFIG_CHARGER_PM8916_LBC=m
+ # CONFIG_CHARGER_BQ25890 is not set
+ # CONFIG_CHARGER_BQ25980 is not set
+ # CONFIG_CHARGER_BQ256XX is not set
+-# CONFIG_CHARGER_SMB347 is not set
+ # CONFIG_BATTERY_GAUGE_LTC2941 is not set
+ # CONFIG_BATTERY_GOLDFISH is not set
+ CONFIG_BATTERY_RT5033=m
+@@ -7273,3 +7272,4 @@ CONFIG_ARCH_USE_MEMTEST=y
+ # end of Rust hacking
+ # end of Kernel hacking
+ CONFIG_DRM_PANEL_VIVO_Y21L_NT35510S_TM=m
++CONFIG_CHARGER_SMB347=m
+-- 
+2.53.0
+
