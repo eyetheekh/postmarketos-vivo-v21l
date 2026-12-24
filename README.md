@@ -8,7 +8,7 @@ postmarketOS **v26.06 + Phosh + systemd**, kernel `linux-postmarketos-qcom-msm89
 
 | Works | Not yet |
 |---|---|
-| Display (Tianma NT35510S, DSI command mode), touch (Synaptics S3202), GPU (freedreno, EGL driver `msm`), Phosh, power/volume keys, Wi-Fi, USB networking/SSH | Battery/charging status, brightness control, capacitive keys, audio, suspend, modem, camera, GPS (see `TODO.md`) |
+| Display (Tianma NT35510S, DSI command mode), touch (Synaptics S3202), GPU (freedreno, EGL driver `msm`), Phosh, power/volume keys, Wi-Fi, USB networking/SSH, battery/charging status | Brightness control, capacitive menu/back keys (service installed, untested), audio, suspend, modem, camera, GPS (see `TODO.md`) |
 
 ## Layout
 
